@@ -63,19 +63,17 @@ final class SnippetEditorWindow: EditorPanel {
   ) {
     title = SnippetEditStrings.title(isNew: mode.isNew)
     present(
-      content: NSHostingView(
-        rootView: SnippetFormView(
-          mode: mode,
-          tagError: tagError,
-          expandShortcut: expandShortcut,
-          onSave: { [weak self] title, body, keyword in
-            onSave(title, body, keyword)
-            self?.close()
-          },
-          onCancel: { [weak self] in
-            self?.close()
-          }
-        )
+      rootView: SnippetFormView(
+        mode: mode,
+        tagError: tagError,
+        expandShortcut: expandShortcut,
+        onSave: { [weak self] title, body, keyword in
+          onSave(title, body, keyword)
+          self?.close()
+        },
+        onCancel: { [weak self] in
+          self?.close()
+        }
       ),
       pickerPanel: pickerPanel,
       onClose: onClose

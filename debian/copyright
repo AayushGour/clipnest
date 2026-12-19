@@ -14,7 +14,9 @@ Comment:
  Vendored ONNX Runtime (CPU) shared library + headers, used unmodified from
  upstream release v1.28.1 — see packaging/linux/vendor/onnxruntime/SOURCE.md
  for exact provenance, checksums, and why it is vendored rather than an apt
- build-dependency. Ships in the clipnest-ocr binary package.
+ build-dependency. Ships in the clipnest-ocr binary package, together with
+ upstream's ThirdPartyNotices.txt (notices for the code the library embeds:
+ protobuf, Abseil, Eigen, re2, ...) in /usr/share/doc/clipnest-ocr/.
 
 Files: packaging/linux/vendor/ppocr-models/*
 Copyright: 2020 PaddlePaddle Authors
@@ -34,6 +36,21 @@ Comment:
  common license at /usr/share/common-licenses/Apache-2.0 — not duplicated
  here, per Debian copyright-format convention for common licenses (lintian
  flags a duplicated copy as copyright-file-contains-full-apache-2-license).
+
+Files: .build/checkouts/swift-crypto/*
+Copyright: 2019 The SwiftCrypto Project
+ The BoringSSL Authors
+ The fiat-crypto Authors
+License: Apache-2.0
+Comment:
+ SwiftCrypto 3.15.1 (github.com/apple/swift-crypto), resolved by SwiftPM
+ from Package.resolved at build time and statically linked into
+ /usr/bin/clipnest; used unmodified. It bundles BoringSSL (revision
+ 0226f30467f540a3f62ef48d453f93927da199b6, Apache-2.0) whose
+ third_party/fiat code is MIT / Apache-2.0 / BSD-1-Clause at the
+ recipient's choice; received here under Apache-2.0. SwiftCrypto's NOTICE
+ is reproduced in /usr/share/doc/clipnest/THIRD_PARTY_NOTICES.md.
+ Full Apache-2.0 text: /usr/share/common-licenses/Apache-2.0.
 
 License: MIT
  Permission is hereby granted, free of charge, to any person obtaining a copy

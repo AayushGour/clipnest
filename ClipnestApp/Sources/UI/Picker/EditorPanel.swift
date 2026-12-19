@@ -24,8 +24,18 @@
 // frontmost — the picker's search field relies on exactly that. So there is no
 // activation to undo on close: re-keying the picker (`rekeyAfterEditorClose`)
 // is all that's needed, and a later paste still reaches the user's app.
+//
+// SIZING (T-CRASH171): the panel owns its size. A bare `NSHostingView` lets the
+// SwiftUI content drive the window frame, and the editors wrap an AppKit text
+// view whose ideal height changes as the user types; each change resized the
+// window, invalidated the safe area and re-ran layout in a loop until AppKit
+// threw "more Update Constraints in Window passes than there are views"
+// (SIGTRAP, Clipnest 1.7.0). `present(rootView:)` therefore sizes the panel
+// once from the content's fitting size and clears `sizingOptions`, so typing
+// scrolls inside the text area instead of resizing the window.
 
 import AppKit
+import SwiftUI
 
 /// Base class for the picker's editor popups: a titled, closable,
 /// non-activating floating panel that reports its close exactly once and is
@@ -66,6 +76,23 @@ class EditorPanel: NSPanel, NSWindowDelegate {
   }
 
   override var canBecomeKey: Bool { true }
+
+  /// Hosts `rootView` in a hosting view that never drives the panel's frame
+  /// (see SIZING in the file comment), sizes the panel once from the content's
+  /// fitting size (at least `defaultSize` tall, so the text area has room),
+  /// then presents it like `present(content:...)`.
+  func present<Root: View>(
+    rootView: Root, pickerPanel: PickerPanel?, onClose: @escaping () -> Void
+  ) {
+    let host = NSHostingView(rootView: rootView)
+    let fitting = host.fittingSize
+    host.sizingOptions = []
+    setContentSize(
+      NSSize(
+        width: fitting.width > 0 ? fitting.width : Self.defaultSize.width,
+        height: max(fitting.height, Self.defaultSize.height)))
+    present(content: host, pickerPanel: pickerPanel, onClose: onClose)
+  }
 
   /// Installs `content`, lays the panel out beside `pickerPanel` (centered
   /// when it's `nil`/hidden), and makes it key WITHOUT activating Clipnest.

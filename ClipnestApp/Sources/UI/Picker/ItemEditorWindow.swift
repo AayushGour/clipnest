@@ -37,15 +37,13 @@ final class ItemEditorWindow: EditorPanel {
     if case .content = mode { isContent = true } else { isContent = false }
     title = mode.title
     present(
-      content: NSHostingView(
-        rootView: ItemEditorView(
-          mode: mode,
-          isLossy: loaded.isLossy || (isContent && richContentMissing),
-          initial: loaded.attributed,
-          save: save,
-          onSaved: onSaved,
-          onCancel: { [weak self] in self?.close() }
-        )
+      rootView: ItemEditorView(
+        mode: mode,
+        isLossy: loaded.isLossy || (isContent && richContentMissing),
+        initial: loaded.attributed,
+        save: save,
+        onSaved: onSaved,
+        onCancel: { [weak self] in self?.close() }
       ),
       pickerPanel: pickerPanel,
       onClose: onClose

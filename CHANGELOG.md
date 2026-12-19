@@ -10,6 +10,23 @@ at any time.
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-19
+
+### Added
+
+- `THIRD_PARTY_NOTICES.md` credits the open-source components the release
+  builds ship. It's bundled in the Mac app's resources, and on Linux it's in
+  `/usr/share/doc/clipnest/`. The `clipnest-ocr` package now also installs
+  ONNX Runtime's own `ThirdPartyNotices.txt`, and `debian/copyright` covers
+  the statically linked SwiftCrypto/BoringSSL.
+
+### Fixed
+
+- macOS: Clipnest could quit while you typed in the item editor or the snippet
+  editor (the window kept resizing itself to fit the text until AppKit gave up
+  with "more Update Constraints in Window passes than there are views"). The
+  editors now keep a fixed size and the text scrolls inside them.
+
 ## [1.7.0] - 2026-11-07
 
 ### Added
@@ -602,7 +619,8 @@ release (0.5.0, above). None of them were ever installed by a user.
 
 - `Sendable` conformance for `NSPasteboard` access, required by Swift 6.
 
-[Unreleased]: https://github.com/AayushGour/clipnest/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/AayushGour/clipnest/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/AayushGour/clipnest/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/AayushGour/clipnest/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/AayushGour/clipnest/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/AayushGour/clipnest/compare/v1.4.0...v1.5.0

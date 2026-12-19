@@ -61,7 +61,8 @@ for ort_arch in "${!ORT_ARCH_TO_DEB_ARCH[@]}"; do
     "onnxruntime-linux-${ort_arch}-${ONNXRUNTIME_VERSION}/include" \
     "onnxruntime-linux-${ort_arch}-${ONNXRUNTIME_VERSION}/lib/libonnxruntime.so.${ONNXRUNTIME_VERSION}" \
     "onnxruntime-linux-${ort_arch}-${ONNXRUNTIME_VERSION}/lib/libonnxruntime_providers_shared.so" \
-    "onnxruntime-linux-${ort_arch}-${ONNXRUNTIME_VERSION}/LICENSE"
+    "onnxruntime-linux-${ort_arch}-${ONNXRUNTIME_VERSION}/LICENSE" \
+    "onnxruntime-linux-${ort_arch}-${ONNXRUNTIME_VERSION}/ThirdPartyNotices.txt"
 
   dest="$HERE/$deb_arch"
   rm -rf "$dest"
@@ -73,6 +74,9 @@ for ort_arch in "${!ORT_ARCH_TO_DEB_ARCH[@]}"; do
     "$dest/lib/libonnxruntime_providers_shared.so"
   ln -sf "libonnxruntime.so.${ONNXRUNTIME_VERSION}" "$dest/lib/libonnxruntime.so.1"
   cp "$extract_dir/LICENSE" "$dest/LICENSE"
+  # The .so statically embeds third-party code (protobuf, abseil, Eigen, re2…);
+  # upstream's notices for it ship with the binary (debian/clipnest-ocr.install.*).
+  cp "$extract_dir/ThirdPartyNotices.txt" "$dest/ThirdPartyNotices.txt"
   chmod 644 "$dest/lib/libonnxruntime.so.${ONNXRUNTIME_VERSION}" \
     "$dest/lib/libonnxruntime_providers_shared.so"
 

@@ -1,3 +1,13 @@
+clipnest (1.7.1) jammy; urgency=medium
+
+  * docs: THIRD_PARTY_NOTICES.md ships in /usr/share/doc/clipnest; the
+    clipnest-ocr package installs ONNX Runtime's ThirdPartyNotices.txt;
+    debian/copyright covers the statically linked SwiftCrypto/BoringSSL.
+  * fix(macos): the editors no longer resize themselves while typing
+    (crash on macOS); no Linux behaviour change.
+
+ -- Aayush Gour <ag14906@gmail.com>  Sat, 19 Dec 2026 00:00:00 +0000
+
 clipnest (1.7.0) jammy; urgency=medium
 
   * feat: edit a copied item — text, rich text, links and recognized
