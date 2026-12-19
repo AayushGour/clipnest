@@ -649,6 +649,8 @@ Before opening a PR, run `scripts/lint.sh` (needs Docker on most machines — se
 
 Clipnest is released under the [MIT License](LICENSE) — free to use, modify, and share.
 
+The release builds also ship a few open-source components (KeyboardShortcuts on the Mac; SwiftCrypto, ONNX Runtime and the PP-OCRv5 models on Linux). Their licenses and notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ---
 
 <div align="center">

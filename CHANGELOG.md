@@ -10,6 +10,14 @@ at any time.
 
 ## [Unreleased]
 
+### Added
+
+- `THIRD_PARTY_NOTICES.md` credits the open-source components the release
+  builds ship. It's bundled in the Mac app's resources, and on Linux it's in
+  `/usr/share/doc/clipnest/`. The `clipnest-ocr` package now also installs
+  ONNX Runtime's own `ThirdPartyNotices.txt`, and `debian/copyright` covers
+  the statically linked SwiftCrypto/BoringSSL.
+
 ## [1.7.0] - 2026-11-07
 
 ### Added

@@ -41,12 +41,16 @@ execution provider only — see `Sources/ClipnestLinuxOCR/Runtime/OrtSession.swi
   does; see D47 in `.claude/project-context.md` — "ONNX-based CPU OCR").
 - `<arch>/LICENSE` — upstream's own MIT license text, copied verbatim (feeds
   `debian/copyright`'s `clipnest-ocr` paragraph).
+- `<arch>/ThirdPartyNotices.txt` — upstream's notices for the third-party code
+  statically embedded in the `.so` (protobuf, Abseil, Eigen, re2, ...), copied
+  verbatim; identical for both arches (SHA-256 `0e07b95f…cee2`). Installed to
+  `/usr/share/doc/clipnest-ocr/` by `debian/clipnest-ocr.install.<arch>`.
 
 Deliberately NOT vendored: `lib/libonnxruntime.so` (unversioned dev symlink — build-time
 only, and `packaging/linux/vendor/onnxruntime/fetch.sh` recreates it locally rather than
 shipping a second symlink pointing at the same target), `lib/cmake/`, `lib/pkgconfig/`
 (no `pkgConfig:` on the `COnnxRuntime` `systemLibrary` target — see `Package.swift`'s own
-comment on that target), `Privacy.md`, `ThirdPartyNotices.txt`, `GIT_COMMIT_ID`, `README.md`.
+comment on that target), `Privacy.md`, `GIT_COMMIT_ID`, `README.md`.
 
 ## Provenance (real, verified at vendoring time — not assumed)
 

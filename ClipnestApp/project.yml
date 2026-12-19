@@ -34,6 +34,12 @@ targets:
       # leaves the .entitlements file (referenced via CODE_SIGN_ENTITLEMENTS)
       # out of any build phase.
       - path: Resources
+      # License + third-party notices travel inside the .app (MIT and
+      # Apache-2.0 both require the notice to ship with the binary).
+      - path: ../LICENSE
+        buildPhase: resources
+      - path: ../THIRD_PARTY_NOTICES.md
+        buildPhase: resources
     dependencies:
       - package: ClipnestCore
         product: ClipnestCore

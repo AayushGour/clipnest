@@ -64,7 +64,8 @@ this path must (and does) match exactly.
   `spdx_id: Apache-2.0`). RapidOCR's own ONNX conversion/hosting code and
   repository are also Apache-2.0 (`github.com/RapidAI/RapidOCR`, same
   confirmation; `Copyright (c) 2021 RapidOCR Authors` per that repo's own
-  `LICENSE` file). See `debian/copyright`'s `packaging/linux/vendor/
+  `LICENSE` file). PaddleOCR's upstream `LICENSE` is vendored verbatim
+  alongside the models as `LICENSE`. See `debian/copyright`'s `packaging/linux/vendor/
   ppocr-models/*` stanza for the full license text as shipped.
 
 ## The 18385-class convention (why `CharacterDictionary.load` appends a space)
