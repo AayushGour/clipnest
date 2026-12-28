@@ -32,7 +32,8 @@
 // threw "more Update Constraints in Window passes than there are views"
 // (SIGTRAP, Clipnest 1.7.0). `present(rootView:)` therefore sizes the panel
 // once from the content's fitting size and clears `sizingOptions`, so typing
-// scrolls inside the text area instead of resizing the window.
+// scrolls inside the text area instead of resizing the window. T-CRASH172
+// moved that into `OwnedSizeHosting`, shared by every Clipnest window.
 
 import AppKit
 import SwiftUI
@@ -84,9 +85,8 @@ class EditorPanel: NSPanel, NSWindowDelegate {
   func present<Root: View>(
     rootView: Root, pickerPanel: PickerPanel?, onClose: @escaping () -> Void
   ) {
-    let host = NSHostingView(rootView: rootView)
-    let fitting = host.fittingSize
-    host.sizingOptions = []
+    let host = OwnedSizeHosting.makeView(rootView: rootView)
+    let fitting = OwnedSizeHosting.idealSize(of: host)
     setContentSize(
       NSSize(
         width: fitting.width > 0 ? fitting.width : Self.defaultSize.width,
@@ -98,7 +98,7 @@ class EditorPanel: NSPanel, NSWindowDelegate {
   /// when it's `nil`/hidden), and makes it key WITHOUT activating Clipnest.
   func present(content: NSView, pickerPanel: PickerPanel?, onClose: @escaping () -> Void) {
     self.onClose = onClose
-    contentView = content
+    OwnedSizeHosting.install(content, in: self)
     positionRelativeToPicker(pickerPanel)
     bringToFront()
   }

@@ -48,14 +48,18 @@ final class ItemPreviewController {
   private static let minPanelWidth: CGFloat = 200
   private static let minPanelHeight: CGFloat = 100
 
-  private var panel: NSPanel?
+  /// Internal read-only so tests can assert the panel never drives its own size.
+  private(set) var panel: NSPanel?
   /// Reused across every `update(...)` call instead of rebuilding an
   /// `NSHostingController` (and its whole SwiftUI view hierarchy) on every
   /// hover — see this file's top doc comment. `AnyView`-erased because a
   /// stored property needs a concrete type, and each call's rootView is
   /// `ItemPreview(...).id(item.id)`, an opaque `some View` whose concrete
   /// type isn't nameable here.
-  private var hostingController: NSHostingController<AnyView>?
+  /// Created through `OwnedSizeHosting` (T-CRASH172): its content changes on
+  /// every hover, so it must never drive the panel's size itself — only
+  /// `update(...)`'s explicit `setContentSize` does.
+  private(set) var hostingController: NSHostingController<AnyView>?
 
   /// Shows `item`'s preview beside `anchorRect` (in screen coordinates),
   /// vertically centred on `verticalCenter` (screen Y — the pointer for a
@@ -66,6 +70,12 @@ final class ItemPreviewController {
   /// only ever calls `orderFrontRegardless()`, so showing/updating the
   /// preview can never steal first-responder status from the picker's
   /// search field.
+  ///
+  /// T-CRASH172: callers invoke this from inside a SwiftUI update of the
+  /// PICKER (`PickerView`'s `.onChange` → `viewModel.updatePreview`). Moving
+  /// and resizing another window during that pass can re-dirty the layout
+  /// pass in flight, so the panel work is deferred one run-loop turn. A later
+  /// `update`/`hide` supersedes a pending one (`generation`).
   func update(
     item: ClipItem?,
     blobStore: BlobStore,
@@ -73,10 +83,31 @@ final class ItemPreviewController {
     atVerticalCenter verticalCenter: CGFloat,
     onPreviewHover: @escaping (Bool) -> Void
   ) {
+    generation &+= 1
     guard let item, let anchorRect else {
       hide()
       return
     }
+    let current = generation
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.generation == current else { return }
+      self.present(
+        item: item, blobStore: blobStore, besideAnchor: anchorRect,
+        atVerticalCenter: verticalCenter, onPreviewHover: onPreviewHover)
+    }
+  }
+
+  /// Bumped by every `update`/`hide`; a deferred `present` only runs if it is
+  /// still the latest request.
+  private var generation = 0
+
+  private func present(
+    item: ClipItem,
+    blobStore: BlobStore,
+    besideAnchor anchorRect: NSRect,
+    atVerticalCenter verticalCenter: CGFloat,
+    onPreviewHover: @escaping (Bool) -> Void
+  ) {
     let panel = panel ?? makePanel()
     self.panel = panel
     // Images render up to 40% of the screen width — BUT never wider than the
@@ -117,13 +148,18 @@ final class ItemPreviewController {
     // `onHover` reports pointer hover over the popover back to the view model
     // so it stays open (and scrollable) while hovered.
     let hostingController =
-      self.hostingController ?? NSHostingController(rootView: AnyView(EmptyView()))
+      self.hostingController ?? OwnedSizeHosting.makeController(rootView: AnyView(EmptyView()))
     self.hostingController = hostingController
     hostingController.rootView = AnyView(
       ItemPreview(
         item: item, blobStore: blobStore, imageMaxWidth: imageMaxWidth, onHover: onPreviewHover
       ).id(item.id))
-    panel.contentViewController = hostingController
+    // Never `panel.contentViewController = hostingController`: a hosting view
+    // as the window's content view still maintains window size extrema
+    // during Update Constraints (see `OwnedSizeHosting.install`).
+    if hostingController.view.superview == nil {
+      OwnedSizeHosting.install(hostingController.view, in: panel)
+    }
     let size = contentSize(
       for: item, hostingController: hostingController, imageMaxWidth: imageMaxWidth)
     panel.setContentSize(size)
@@ -139,6 +175,7 @@ final class ItemPreviewController {
   /// Hides the preview panel, if shown. Safe to call even if already
   /// hidden/never shown.
   func hide() {
+    generation &+= 1
     panel?.orderOut(nil)
   }
 
@@ -146,7 +183,8 @@ final class ItemPreviewController {
   /// recognized-text section) uses `boundedImageContentSize` — computed
   /// directly from known/bounded quantities, no SwiftUI layout involved.
   /// Everything else (text, file, or an image WITH a recognized-text
-  /// section) still measures `hostingController.view.fittingSize`: those
+  /// section) still measures the hosted view's fitting size
+  /// (`OwnedSizeHosting.idealSize`, same number as before T-CRASH172): those
   /// all legitimately depend on real text layout to size correctly (text is
   /// already length-capped per chunk, see `ItemPreview.TextPreview`, so
   /// this remaining `fittingSize` use is bounded/cheap, unlike the removed
@@ -157,7 +195,7 @@ final class ItemPreviewController {
     if item.kind == .image, !item.hasRecognizedText {
       return boundedImageContentSize(for: item, maxSide: imageMaxWidth)
     }
-    let fittingSize = hostingController.view.fittingSize
+    let fittingSize = OwnedSizeHosting.idealSize(of: hostingController)
     return NSSize(
       width: max(fittingSize.width, Self.minPanelWidth),
       height: max(fittingSize.height, Self.minPanelHeight))

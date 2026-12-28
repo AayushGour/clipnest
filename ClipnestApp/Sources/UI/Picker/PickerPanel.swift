@@ -102,13 +102,12 @@ public final class PickerPanel: NSPanel {
   /// running) or with itself (deinit runs exactly once).
   private nonisolated(unsafe) var localKeyMonitor: Any?
 
-  /// Creates a panel hosting `content` via `NSHostingView`.
+  /// Creates a panel hosting `content` via `NSHostingView`. The panel owns its
+  /// size (`defaultSize`); see `OwnedSizeHosting` (T-CRASH172).
   public convenience init<Content: View>(@ViewBuilder content: () -> Content) {
     self.init(contentRect: NSRect(origin: .zero, size: Self.defaultSize))
-    let hostingView = NSHostingView(rootView: content())
-    hostingView.frame = NSRect(origin: .zero, size: Self.defaultSize)
-    hostingView.autoresizingMask = [.width, .height]
-    contentView = hostingView
+    let hostingView = OwnedSizeHosting.makeView(rootView: content())
+    OwnedSizeHosting.install(hostingView, in: self)
   }
 
   private init(contentRect: NSRect) {
