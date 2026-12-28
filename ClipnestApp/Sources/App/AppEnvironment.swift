@@ -420,21 +420,27 @@ final class AppEnvironment {
     // acceptable first-pass anchor per the task brief — the preview sits
     // beside the whole picker, Maccy-style.
     viewModel.updatePreview = { [weak panel, weak itemPreviewController, weak viewModel] item in
-      // T-PREVIEWSEL1: a `.selection` preview centres on the keyboard-selected
-      // row (its picker-window-relative Y, flipped to screen space against
-      // the borderless panel's top edge); a hover preview — and a selection
-      // preview whose row Y hasn't been reported yet — centres on the pointer.
-      var verticalCenter = NSEvent.mouseLocation.y
-      if viewModel?.previewTargetSource == .selection,
-        let panelFrame = panel?.frame, let midY = viewModel?.selectedRowMidY
-      {
-        verticalCenter = panelFrame.maxY - midY
-      }
+      // Resolved by the controller at PRESENT time (it defers one run-loop
+      // turn) and again whenever the picker moves, so a picker that moved or
+      // reported its selected row late can't leave the preview misplaced.
       itemPreviewController?.update(
         item: item,
         blobStore: blobStore,
-        besideAnchor: panel?.frame,
-        atVerticalCenter: verticalCenter,
+        anchorWindow: panel,
+        placement: {
+          guard let panel else { return nil }
+          // T-PREVIEWSEL1: a `.selection` preview centres on the keyboard-
+          // selected row (its picker-window-relative Y, flipped to screen
+          // space against the borderless panel's top edge); a hover preview —
+          // and a selection preview whose row Y hasn't been reported yet —
+          // centres on the pointer.
+          var verticalCenter = NSEvent.mouseLocation.y
+          if viewModel?.previewTargetSource == .selection, let midY = viewModel?.selectedRowMidY {
+            verticalCenter = panel.frame.maxY - midY
+          }
+          return ItemPreviewController.Placement(
+            anchor: panel.frame, verticalCenter: verticalCenter)
+        },
         onPreviewHover: { hovering in viewModel?.previewHoverChanged(hovering) }
       )
     }

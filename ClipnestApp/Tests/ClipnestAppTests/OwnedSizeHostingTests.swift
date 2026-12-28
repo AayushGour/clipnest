@@ -18,8 +18,9 @@ import Testing
 extension NSWindow {
   /// The view hosted INSIDE the window's container content view. Fails the
   /// calling test if a hosting view is the content view itself: that is what
-  /// kept 1.7.2 crashing (`updateWindowContentSizeExtremaIfNecessary` runs
-  /// inside the window's Update Constraints pass for a content-view host).
+  /// kept the first 1.7.2 fix attempt (sizingOptions only) crashing
+  /// (`updateWindowContentSizeExtremaIfNecessary` runs inside the window's
+  /// Update Constraints pass for a content-view host).
   @MainActor
   func hostedContent<V: NSView>(
     as type: V.Type, sourceLocation: SourceLocation = #_sourceLocation
@@ -34,6 +35,28 @@ extension NSWindow {
 /// Type-erased marker so a test can ask "is this any `NSHostingView<_>`".
 protocol NSHostingViewProtocol {}
 extension NSHostingView: NSHostingViewProtocol {}
+
+/// Runs everything already enqueued on the main queue. FIFO: work a controller
+/// deferred with `DispatchQueue.main.async` before this call has run on return.
+@MainActor
+func drainMainQueue() async {
+  await withCheckedContinuation { continuation in
+    DispatchQueue.main.async { continuation.resume() }
+  }
+}
+
+/// Waits (bounded) for `condition`, yielding the main queue between checks.
+/// For effects AppKit delivers on its own schedule (window move/resize
+/// notifications), where one `drainMainQueue()` is not guaranteed enough.
+@MainActor
+func eventually(timeout: Duration = .seconds(3), _ condition: () -> Bool) async -> Bool {
+  let deadline = ContinuousClock.now + timeout
+  while !condition() {
+    if ContinuousClock.now > deadline { return false }
+    try? await Task.sleep(for: .milliseconds(5))
+  }
+  return true
+}
 
 @MainActor
 @Suite("Windows own their size (T-CRASH172)")
@@ -61,15 +84,15 @@ struct OwnedSizeHostingTests {
     let controller = ItemPreviewController()
     let anchor = NSRect(x: 600, y: 300, width: 560, height: 420)
     // `update` defers the panel work one run-loop turn (see its doc comment).
-    func show(_ item: ClipItem) async throws {
+    func show(_ item: ClipItem) async {
       controller.update(
-        item: item, blobStore: blobStore, besideAnchor: anchor,
-        atVerticalCenter: 500, onPreviewHover: { _ in })
-      try await Task.sleep(for: .milliseconds(50))
+        item: item, blobStore: blobStore, anchorWindow: nil,
+        placement: { .init(anchor: anchor, verticalCenter: 500) }, onPreviewHover: { _ in })
+      await drainMainQueue()
     }
     let text = ClipItem(kind: .text, previewText: "short", contentHash: "t")
     let file = ClipItem(kind: .file, previewText: "a.txt", contentHash: "f")
-    try await show(text)
+    await show(text)
     let panel = try #require(controller.panel)
     defer { panel.orderOut(nil) }
     let hostedView = try #require(panel.hostedContent(as: NSView.self))
@@ -91,7 +114,7 @@ struct OwnedSizeHostingTests {
       return NSSize(width: max(fitting.width, 200), height: max(fitting.height, 100))
     }
     #expect(panel.frame.size == legacySize(text))
-    try await show(file)
+    await show(file)
     #expect(controller.hostingController === hosting)  // reused across hovers
     #expect(panel.contentViewController == nil)
     #expect(hosting.sizingOptions == [])
@@ -138,5 +161,89 @@ struct OwnedSizeHostingTests {
     window.contentView?.layoutSubtreeIfNeeded()
     window.layoutIfNeeded()
     #expect(window.contentRect(forFrameRect: window.frame).size == WelcomeView.windowSize)
+  }
+
+  // MARK: Preview placement follows the live picker (T-CRASH172b)
+
+  @MainActor private struct PreviewRig {
+    let controller = ItemPreviewController()
+    let blobStore = BlobStore(
+      baseDirectory: FileManager.default.temporaryDirectory
+        .appendingPathComponent("owned-size-\(UUID().uuidString)"))
+    let picker: NSWindow
+    let item = ClipItem(kind: .text, previewText: "x", contentHash: "p")
+
+    init() {
+      picker = NSWindow(
+        contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
+      picker.isReleasedWhenClosed = false
+      picker.setFrame(frame(dx: 0), display: false)
+      // AppKit only posts move/resize notifications for an on-screen window.
+      picker.orderFrontRegardless()
+    }
+
+    /// A picker-sized frame `dx` right of the middle of the main screen.
+    func frame(dx: CGFloat) -> NSRect {
+      let visible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+      return NSRect(
+        x: visible.midX - 280 + dx, y: visible.midY - 210, width: 560, height: 420)
+    }
+
+    func show() {
+      controller.update(
+        item: item, blobStore: blobStore, anchorWindow: picker,
+        placement: { [picker] in .init(anchor: picker.frame, verticalCenter: picker.frame.midY) },
+        onPreviewHover: { _ in })
+    }
+
+    /// The preview sits against `anchor`'s left or right edge (24pt gap).
+    func isBeside(_ anchor: NSRect) -> Bool {
+      guard let preview = controller.panel?.frame else { return false }
+      return abs(preview.minX - (anchor.maxX + 24)) < 1 || abs(anchor.minX - 24 - preview.maxX) < 1
+    }
+  }
+
+  @Test("the preview is placed against the picker's frame at present time, not call time")
+  func previewResolvesPlacementWhenPresented() async throws {
+    let rig = PreviewRig()
+    rig.show()
+    let moved = rig.frame(dx: -90)
+    rig.picker.setFrame(moved, display: false)  // moves between update() and the deferred present
+    await drainMainQueue()
+    defer {
+      rig.controller.hide()
+      rig.picker.orderOut(nil)
+    }
+    #expect(rig.isBeside(moved))
+    #expect(!rig.isBeside(rig.frame(dx: 0)))
+  }
+
+  @Test("moving the picker while the preview is visible repositions it")
+  func previewFollowsPicker() async throws {
+    let rig = PreviewRig()
+    rig.show()
+    await drainMainQueue()
+    defer {
+      rig.controller.hide()
+      rig.picker.orderOut(nil)
+    }
+    #expect(rig.isBeside(rig.picker.frame))
+    let moved = rig.frame(dx: 80)
+    rig.picker.setFrame(moved, display: false)
+    #expect(await eventually { rig.isBeside(moved) })
+  }
+
+  @Test("hide() stops the preview following the picker")
+  func hideStopsFollowing() async throws {
+    let rig = PreviewRig()
+    rig.show()
+    await drainMainQueue()
+    rig.controller.hide()
+    #expect(!rig.controller.isFollowing)
+    let before = try #require(rig.controller.panel?.frame)
+    rig.picker.setFrame(rig.frame(dx: 120), display: false)
+    await drainMainQueue()
+    #expect(rig.controller.panel?.frame == before)
+    rig.picker.orderOut(nil)
   }
 }

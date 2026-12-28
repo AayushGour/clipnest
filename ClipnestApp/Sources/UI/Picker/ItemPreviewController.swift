@@ -61,11 +61,16 @@ final class ItemPreviewController {
   /// `update(...)`'s explicit `setContentSize` does.
   private(set) var hostingController: NSHostingController<AnyView>?
 
-  /// Shows `item`'s preview beside `anchorRect` (in screen coordinates),
-  /// vertically centred on `verticalCenter` (screen Y — the pointer for a
-  /// hover preview, the selected row for a keyboard-selection preview; the
-  /// caller decides, see `AppEnvironment`'s `updatePreview` wiring), or
-  /// hides the preview if `item` (or `anchorRect`) is `nil`. Never becomes
+  /// Where the preview goes, in screen coordinates: beside `anchor` (the
+  /// picker's frame), vertically centred on `verticalCenter` (screen Y — the
+  /// pointer for a hover preview, the selected row for a keyboard-selection
+  /// preview; the caller decides, see `AppEnvironment`'s `updatePreview`).
+  struct Placement {
+    var anchor: NSRect
+    var verticalCenter: CGFloat
+  }
+
+  /// Shows `item`'s preview, or hides it if `item` is `nil`. Never becomes
   /// key — the panel's `styleMask` includes `.nonactivatingPanel` and this
   /// only ever calls `orderFrontRegardless()`, so showing/updating the
   /// preview can never steal first-responder status from the picker's
@@ -76,38 +81,110 @@ final class ItemPreviewController {
   /// and resizing another window during that pass can re-dirty the layout
   /// pass in flight, so the panel work is deferred one run-loop turn. A later
   /// `update`/`hide` supersedes a pending one (`generation`).
+  ///
+  /// T-CRASH172b: because of that deferral the picker may have moved or
+  /// resized (an editor opening shifts it via `pairLayout`) or reported a
+  /// new selected-row Y by the time the work runs, so `placement` is a
+  /// RESOLVER evaluated at present time, never a value captured at call time;
+  /// `nil` hides. While the preview is visible it also follows
+  /// `anchorWindow` (the picker): a move or resize re-resolves `placement`
+  /// and repositions, so the preview never stays detached.
   func update(
     item: ClipItem?,
     blobStore: BlobStore,
-    besideAnchor anchorRect: NSRect?,
-    atVerticalCenter verticalCenter: CGFloat,
+    anchorWindow: NSWindow?,
+    placement: @escaping () -> Placement?,
     onPreviewHover: @escaping (Bool) -> Void
   ) {
     generation &+= 1
-    guard let item, let anchorRect else {
+    guard let item else {
       hide()
       return
     }
     let current = generation
     DispatchQueue.main.async { [weak self] in
       guard let self, self.generation == current else { return }
+      guard let resolved = placement() else {
+        self.hide()
+        return
+      }
       self.present(
-        item: item, blobStore: blobStore, besideAnchor: anchorRect,
-        atVerticalCenter: verticalCenter, onPreviewHover: onPreviewHover)
+        item: item, blobStore: blobStore, placement: resolved,
+        onPreviewHover: onPreviewHover)
+      self.follow(anchorWindow, placement: placement)
     }
   }
 
   /// Bumped by every `update`/`hide`; a deferred `present` only runs if it is
   /// still the latest request.
   private var generation = 0
+  /// Resolver for the live placement while the preview follows its anchor.
+  private var livePlacement: (() -> Placement?)?
+  private nonisolated(unsafe) var followObservers: [NSObjectProtocol] = []
+  private var followedWindow: NSWindow?
+  /// Whether move/resize observers are installed (tests assert `hide()` removes them).
+  var isFollowing: Bool { followedWindow != nil }
+  private var repositionPending = false
+  /// Whether the preview is meant to be on screen (`NSPanel.isVisible` is
+  /// false for an inactive app's panel, which Clipnest always is).
+  private var isShown = false
+
+  deinit {
+    for token in followObservers { NotificationCenter.default.removeObserver(token) }
+  }
+
+  /// Starts (or keeps) following `window`'s moves and resizes.
+  private func follow(_ window: NSWindow?, placement: @escaping () -> Placement?) {
+    guard followedWindow !== window else {
+      livePlacement = placement
+      return
+    }
+    stopFollowing()
+    livePlacement = placement
+    guard let window else { return }
+    followedWindow = window
+    for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+      followObservers.append(
+        NotificationCenter.default.addObserver(
+          forName: name, object: window, queue: nil
+        ) { [weak self] _ in
+          MainActor.assumeIsolated { self?.scheduleReposition() }
+        })
+    }
+  }
+
+  private func stopFollowing() {
+    for token in followObservers { NotificationCenter.default.removeObserver(token) }
+    followObservers = []
+    followedWindow = nil
+    livePlacement = nil
+  }
+
+  /// Repositions one run-loop turn later (the notification can arrive in the
+  /// middle of a layout pass — see T-CRASH172), coalescing bursts such as a
+  /// drag. Only moves the panel; its size is already right.
+  private func scheduleReposition() {
+    guard !repositionPending, isShown else { return }
+    repositionPending = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.repositionPending = false
+      guard self.isShown, let panel = self.panel else { return }
+      guard let resolved = self.livePlacement?() else {
+        self.hide()
+        return
+      }
+      self.positionPanel(panel, placement: resolved)
+    }
+  }
 
   private func present(
     item: ClipItem,
     blobStore: BlobStore,
-    besideAnchor anchorRect: NSRect,
-    atVerticalCenter verticalCenter: CGFloat,
+    placement: Placement,
     onPreviewHover: @escaping (Bool) -> Void
   ) {
+    let anchorRect = placement.anchor
     let panel = panel ?? makePanel()
     self.panel = panel
     // Images render up to 40% of the screen width — BUT never wider than the
@@ -166,16 +243,19 @@ final class ItemPreviewController {
     // Vertically center the popover on the row it describes (the hovered row
     // under the pointer, or the keyboard-selected row — T-PREVIEWSEL1), so it
     // appears beside that row rather than at the picker's top.
-    positionPanel(panel, besideAnchor: anchorRect, on: side, atVerticalCenter: verticalCenter)
+    positionPanel(panel, placement: placement)
     // Never makeKey/makeKeyAndOrderFront — must not steal the search
     // field's first-responder status. See this file's top doc comment.
     panel.orderFrontRegardless()
+    isShown = true
   }
 
   /// Hides the preview panel, if shown. Safe to call even if already
   /// hidden/never shown.
   func hide() {
     generation &+= 1
+    isShown = false
+    stopFollowing()
     panel?.orderOut(nil)
   }
 
@@ -244,26 +324,24 @@ final class ItemPreviewController {
     return panel
   }
 
-  /// Places `panel` on the already-chosen `side` of `anchorRect` (the
-  /// picker), vertically centered on `verticalCenter` (a screen Y: the pointer, i.e.
-  /// the hovered row, or the keyboard-selected row's centre) and clamped on-screen.
+  /// Places `panel` beside `placement.anchor` (the picker), vertically
+  /// centered on `placement.verticalCenter` and clamped on-screen.
   ///
-  /// The side is passed in rather than decided here: it is computed once in
-  /// `update` from the picker's position alone, so it cannot vary with this
-  /// particular item's panel width. Deciding it here, from `panel.frame.width`,
-  /// is exactly what made the preview jump between left and right as the user
-  /// moved down the list.
-  private func positionPanel(
-    _ panel: NSPanel,
-    besideAnchor anchorRect: NSRect,
-    on side: ClipnestViewModels.WindowPlacement.PreviewSide,
-    atVerticalCenter verticalCenter: CGFloat
-  ) {
-    let width = panel.frame.width
-    let height = panel.frame.height
+  /// The side is decided from the picker's position alone — never from this
+  /// item's panel width, which is what once made the preview jump between left
+  /// and right as the user moved down the list.
+  private func positionPanel(_ panel: NSPanel, placement: Placement) {
+    let anchorRect = placement.anchor
+    let verticalCenter = placement.verticalCenter
     let visible =
       (NSScreen.screens.first { $0.frame.intersects(anchorRect) } ?? NSScreen.main)?
       .visibleFrame ?? anchorRect
+    // Decided from the LIVE anchor on every call (present and follow alike),
+    // never cached, so a moved picker can't leave the preview on a stale side.
+    let side = ClipnestViewModels.WindowPlacement.previewSide(
+      anchorRect: anchorRect, screenVisibleFrame: visible, gap: Self.gap)
+    let width = panel.frame.width
+    let height = panel.frame.height
     let originX = ClipnestViewModels.WindowPlacement.previewOriginX(
       on: side,
       anchorRect: anchorRect,

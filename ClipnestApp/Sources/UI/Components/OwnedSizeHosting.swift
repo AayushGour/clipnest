@@ -52,8 +52,9 @@ enum OwnedSizeHosting {
   /// `updateWindowContentSizeExtremaIfNecessary` inside the window's Update
   /// Constraints pass even with empty `sizingOptions`; that pass re-runs the
   /// SwiftUI graph, and when the window has moved/resized meanwhile the graph
-  /// re-dirties constraints mid-pass and AppKit throws (1.7.2 still crashed
-  /// this way when the preview panel was repositioned on selection change).
+  /// re-dirties constraints mid-pass and AppKit throws (the first 1.7.2 fix
+  /// attempt, which only cleared `sizingOptions`, still crashed this way when
+  /// the preview panel was repositioned on selection change).
   /// Nested inside a plain container the hosting view has no window extrema
   /// to maintain. `window` keeps its current size.
   static func install(_ hosted: NSView, in window: NSWindow) {
