@@ -39,7 +39,7 @@ struct EditorPanelSizingTests {
   func hostingViewDoesNotDriveWindowSize() {
     let window = Self.presentItemEditor()
     defer { window.close() }
-    let host = window.contentView as? NSHostingView<ItemEditorView>
+    let host = window.hostedContent(as: NSHostingView<ItemEditorView>.self)
     #expect(host != nil)
     #expect(host?.sizingOptions == [])
   }
@@ -69,7 +69,7 @@ struct EditorPanelSizingTests {
       mode: .create, pickerPanel: nil, tagError: { _ in nil }, expandShortcut: "⌥⌘E",
       onSave: { _, _, _ in }, onClose: {})
     defer { window.close() }
-    let host = window.contentView as? NSHostingView<SnippetFormView>
+    let host = window.hostedContent(as: NSHostingView<SnippetFormView>.self)
     #expect(host?.sizingOptions == [])
     #expect(window.frame.size.width >= 360)
   }

@@ -10,6 +10,17 @@ at any time.
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-28
+
+### Fixed
+
+- macOS: Clipnest could quit while you moved through the picker and the item
+  preview popped up beside it (the same "more Update Constraints in Window
+  passes than there are views" error that 1.7.1 fixed for the editors). The
+  preview now moves and resizes only after the picker finishes updating, and
+  no Clipnest window lets its SwiftUI content take part in the window's own
+  layout pass any more.
+
 ## [1.7.1] - 2026-12-19
 
 ### Added
@@ -619,7 +630,8 @@ release (0.5.0, above). None of them were ever installed by a user.
 
 - `Sendable` conformance for `NSPasteboard` access, required by Swift 6.
 
-[Unreleased]: https://github.com/AayushGour/clipnest/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/AayushGour/clipnest/compare/v1.7.2...HEAD
+[1.7.2]: https://github.com/AayushGour/clipnest/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/AayushGour/clipnest/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/AayushGour/clipnest/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/AayushGour/clipnest/compare/v1.5.0...v1.6.0

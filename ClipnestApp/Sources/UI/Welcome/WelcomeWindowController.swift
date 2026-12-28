@@ -59,8 +59,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     let view = WelcomeView(
       session: session, viewModel: session.viewModel,
       onClose: { [weak window] in window?.performClose(nil) })
-    window.contentView = NSHostingView(rootView: view)
-    window.setContentSize(WelcomeView.windowSize)
+    Self.install(view, in: window)
     Self.center(window)
 
     // Step 3: the picker became visible (menu item or hotkey).
@@ -98,6 +97,14 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
   }
 
   // MARK: Helpers
+
+  /// Hosts `view` in `window` at the fixed `WelcomeView.windowSize`; the
+  /// content never drives the window's size (T-CRASH172, `OwnedSizeHosting`).
+  /// Internal so tests can exercise the real installation.
+  static func install(_ view: WelcomeView, in window: NSWindow) {
+    window.setContentSize(WelcomeView.windowSize)
+    OwnedSizeHosting.install(OwnedSizeHosting.makeView(rootView: view), in: window)
+  }
 
   private func announce(_ text: String) {
     guard let window else { return }
